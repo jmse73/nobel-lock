@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل مدیریت اقساط - فروشگاه نوبل</title>
+<style>
+  :root {
+    --blue: #1565C0;
+    --green: #2E7D32;
+    --red: #C62828;
+    --gray-bg: #F2F4F7;
+    --card-bg: #FFFFFF;
+    --text: #222;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Tahoma, Vazirmatn, sans-serif;
+    background: var(--gray-bg);
+    color: var(--text);
+  }
+  header {
+    background: var(--blue);
+    color: #fff;
+    padding: 16px 20px;
+    font-size: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header button {
+    background: rgba(255,255,255,0.15);
+    border: none;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  #loginScreen {
+    max-width: 360px;
+    margin: 80px auto;
+    background: var(--card-bg);
+    padding: 28px;
+    border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    text-align: center;
+  }
+  #loginScreen h2 { margin-top: 0; }
+  #loginScreen input {
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 15px;
+  }
+  #loginScreen button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 10px;
+    background: var(--blue);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #loginError { color: var(--red); font-size: 13px; min-height: 18px; }
+
+  #dashboard { display: none; padding: 20px; max-width: 760px; margin: 0 auto; }
+
+  #searchBox {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid #ccc;
+    font-size: 15px;
+    margin-bottom: 16px;
+  }
+
+  .device-card {
+    background: var(--card-bg);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .device-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .device-name {
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .device-id {
+    font-size: 11px;
+    color: #999;
+    direction: ltr;
+    text-align: left;
+  }
+  .badge {
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: bold;
+    color: #fff;
+    white-space: nowrap;
+  }
+  .badge.locked { background: var(--red); }
+  .badge.unlocked { background: var(--green); }
+  .badge.unknown { background: #999; }
+
+  .last-seen { font-size: 12px; color: #888; }
+
+  .device-actions { display: flex; gap: 10px; }
+  .device-actions button {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    cursor: pointer;
+    color: #fff;
+  }
+  .btn-lock { background: var(--red); }
+  .btn-unlock { background: var(--green); }
+  .btn-delete {
+    background: transparent;
+    color: #999;
+    border: 1px solid #ddd !important;
+    flex: 0 0 auto !important;
+    padding: 10px 14px !important;
+  }
+
+  #emptyState {
+    text-align: center;
+    color: #888;
+    margin-top: 60px;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span>📱 پنل مدیریت اقساط - فروشگاه نوبل</span>
+  <button id="btnLogout" style="display:none;">خروج</button>
+</header>
+
+<div id="loginScreen">
+  <h2>ورود مدیر</h2>
+  <input id="loginEmail" type="email" placeholder="ایمیل" autocomplete="username">
+  <input id="loginPassword" type="password" placeholder="رمز عبور" autocomplete="current-password">
+  <div id="loginError"></div>
+  <button id="btnLogin">ورود</button>
+</div>
+
+<div id="dashboard">
+  <input id="searchBox" type="text" placeholder="جستجوی نام مشتری...">
+  <div id="deviceList"></div>
+  <div id="emptyState">هنوز هیچ دستگاهی ثبت نشده است.<br>بعد از نصب اپ روی گوشی مشتری و ثبت نام او، اینجا نمایش داده می‌شود.</div>
+</div>
+
+<!-- Firebase SDK (نسخه compat برای سادگی، بدون نیاز به ابزار build) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyDZYoLjshQwZShUAGJrjd4e1QzJRejx0QQ",
+    authDomain: "nobel-lock.firebaseapp.com",
+    projectId: "nobel-lock",
+    storageBucket: "nobel-lock.firebasestorage.app",
+    messagingSenderId: "847300173680",
+    appId: "1:847300173680:web:081815fecd6b383c9839b5"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  const loginScreen = document.getElementById('loginScreen');
+  const dashboard = document.getElementById('dashboard');
+  const btnLogout = document.getElementById('btnLogout');
+  const loginError = document.getElementById('loginError');
+
+  document.getElementById('btnLogin').addEventListener('click', () => {
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    loginError.textContent = '';
+    auth.signInWithEmailAndPassword(email, password)
+      .catch(err => { loginError.textContent = 'خطا: ' + err.code + ' - ' + err.message; });
+  });
+
+  btnLogout.addEventListener('click', () => auth.signOut());
+
+  let allDevices = [];
+  let unsubscribe = null;
+
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      loginScreen.style.display = 'none';
+      dashboard.style.display = 'block';
+      btnLogout.style.display = 'inline-block';
+      listenToDevices();
+    } else {
+      loginScreen.style.display = 'block';
+      dashboard.style.display = 'none';
+      btnLogout.style.display = 'none';
+      if (unsubscribe) unsubscribe();
+    }
+  });
+
+  function listenToDevices() {
+    unsubscribe = db.collection('devices').onSnapshot(snapshot => {
+      allDevices = [];
+      snapshot.forEach(doc => allDevices.push({ id: doc.id, ...doc.data() }));
+      renderDevices();
+    });
+  }
+
+  document.getElementById('searchBox').addEventListener('input', renderDevices);
+
+  function renderDevices() {
+    const query = document.getElementById('searchBox').value.trim().toLowerCase();
+    const list = document.getElementById('deviceList');
+    const empty = document.getElementById('emptyState');
+    list.innerHTML = '';
+
+    const filtered = allDevices
+      .filter(d => (d.customerName || '').toLowerCase().includes(query))
+      .sort((a, b) => (a.customerName || '').localeCompare(b.customerName || '', 'fa'));
+
+    if (filtered.length === 0) {
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+
+    filtered.forEach(device => list.appendChild(renderCard(device)));
+  }
+
+  function renderCard(device) {
+    const card = document.createElement('div');
+    card.className = 'device-card';
+
+    const status = device.status || 'unknown';
+    const badgeClass = status === 'LOCKED' ? 'locked' : status === 'UNLOCKED' ? 'unlocked' : 'unknown';
+    const badgeText = status === 'LOCKED' ? 'قفل است' : status === 'UNLOCKED' ? 'باز است' : 'نامشخص';
+
+    const lastSeenText = device.lastSeen
+      ? 'آخرین اتصال: ' + timeAgo(device.lastSeen.toDate())
+      : 'آخرین اتصال: هنوز متصل نشده';
+
+    card.innerHTML = `
+      <div class="device-top">
+        <div>
+          <div class="device-name">${escapeHtml(device.customerName || '(بدون نام)')}</div>
+          <div class="device-id">${device.id}</div>
+        </div>
+        <span class="badge ${badgeClass}">${badgeText}</span>
+      </div>
+      <div class="last-seen">${lastSeenText}</div>
+      <div class="device-actions">
+        <button class="btn-lock">🔒 قفل کن</button>
+        <button class="btn-unlock">🔓 باز کن</button>
+        <button class="btn-delete">حذف</button>
+      </div>
+    `;
+
+    card.querySelector('.device-name').addEventListener('click', () => renameDevice(device));
+    card.querySelector('.btn-lock').addEventListener('click', () => sendCommand(device.id, 'LOCK'));
+    card.querySelector('.btn-unlock').addEventListener('click', () => sendCommand(device.id, 'UNLOCK'));
+    card.querySelector('.btn-delete').addEventListener('click', () => deleteDevice(device.id));
+
+    return card;
+  }
+
+  function sendCommand(deviceId, command) {
+    db.collection('devices').doc(deviceId).set({ command }, { merge: true });
+  }
+
+  function renameDevice(device) {
+    const newName = prompt('نام جدید مشتری را وارد کنید:', device.customerName || '');
+    if (newName === null) return;
+    db.collection('devices').doc(device.id).set({ customerName: newName.trim() }, { merge: true });
+  }
+
+  function deleteDevice(deviceId) {
+    if (!confirm('این دستگاه از لیست پنل حذف شود؟ (قفل فعلی گوشی تغییری نمی‌کند)')) return;
+    db.collection('devices').doc(deviceId).delete();
+  }
+
+  function timeAgo(date) {
+    const seconds = Math.floor((new Date() - date) / 1000);
+    if (seconds < 60) return 'همین الان';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return minutes + ' دقیقه پیش';
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return hours + ' ساعت پیش';
+    const days = Math.floor(hours / 24);
+    return days + ' روز پیش';
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+</script>
+</body>
+</html>
